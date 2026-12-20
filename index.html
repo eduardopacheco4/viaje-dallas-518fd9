@@ -182,9 +182,6 @@
             <select id="dep"><option value="11.5">11:30</option><option value="12" selected>12:00</option><option value="12.5">12:30</option><option value="13">13:00</option></select></label>
           <label>Tiempo para comer
             <select id="mealh"><option value="1.5">1.5 h</option><option value="2" selected>2 h (sin prisa)</option><option value="2.5">2.5 h</option></select></label>
-          <button class="map-btn" id="clear-stop" type="button">Quitar parada del calendario</button>
-          <button class="map-btn" id="copy-stop" type="button">📋 Copiar mi parada</button>
-          <a href="#calendar">Ver calendario ↑</a>
           <span id="stop-status">Elige un lugar y pulsa “📅 Agregar al calendario”: se calcula la hora a la que pasarían y se reservan unas 2 h para comer.</span>
         </div>
         <div class="map-key">
@@ -475,19 +472,6 @@
         (late ? ' ⚠ Llegarían muy justo para la cena de las 20:00: conviene salir antes, comer menos tiempo o elegir una parada más cercana.' : '');
     }
     ['dep', 'mealh'].forEach(i => document.getElementById(i).onchange = () => currentStop && addToCalendar(currentStop));
-    document.getElementById('clear-stop').onclick = clearCalendarStop;
-    // Copia un resumen de la parada elegida para poder pegarlo en el chat y dejarlo fijo en el archivo
-    document.getElementById('copy-stop').onclick = () => {
-      const btn = document.getElementById('copy-stop');
-      const say = t => { btn.textContent = t; setTimeout(() => btn.textContent = '📋 Copiar mi parada', 2500); };
-      if (!currentStop) { say('Primero agrega una parada'); return; }
-      const stop = STOPS[currentStop];
-      const dep = parseFloat(document.getElementById('dep').value), meal = parseFloat(document.getElementById('mealh').value);
-      const arrive = dep + stop.min / 60, leave = arrive + meal, hotelArr = leave + (HOTEL_MIN - stop.min) / 60;
-      const txt = `PARADA 25 DIC | id=${currentStop} | ${stop.name} | salida de San Antonio ${fT(dep)} | comer ${meal} h | llegada ≈${fT(arrive)} | sale ≈${fT(leave)} | llegada a Dallas ≈${fT(hotelArr)}`;
-      const fallback = () => { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); say('✔ Copiado'); } catch (e) { prompt('Copia este texto:', txt); } ta.remove(); };
-      (navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(txt).then(() => say('✔ Copiado'), fallback) : fallback());
-    };
     // Al recargar: restaurar la parada y los tiempos que se habían elegido
     try {
       const raw = localStorage.getItem(KEY);
