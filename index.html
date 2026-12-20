@@ -699,8 +699,9 @@
   .ev { position:relative; }
   .rate { position:absolute; right:3px; bottom:2px; padding:0 5px; border-radius:10px; background:rgba(255,255,255,.92); color:#7a5200; font-size:.68rem; font-weight:800; line-height:1.5; }
   #ev-rating { border-top:1px solid #dde3ea; padding-top:8px; }
-  #ev-stars button { border:0; background:none; padding:4px 5px; font-size:2rem; line-height:1; color:#c5ccd6; cursor:pointer; }
-  #ev-stars button.on { color:#f2a900; }
+  #ev-likes { display:flex; gap:8px; margin:8px 0 2px; }
+  #ev-likes button { flex:1; padding:12px 8px; border:2px solid #c5ccd6; border-radius:10px; background:#fff; font:inherit; font-weight:700; cursor:pointer; }
+  #ev-likes button.on { border-color:#315d70; background:#dcebf1; }
   #ev-comment { box-sizing:border-box; width:100%; margin-top:6px; padding:8px; border:1px solid #c5ccd6; border-radius:8px; font:inherit; }
   #ev-status { display:block; min-height:1.2em; font-size:.82rem; color:#667085; }
 </style>
@@ -710,7 +711,7 @@
   <div id="ev-tags"></div>
   <div id="ev-rating">
     <strong>¿Qué te parece?</strong> <span id="ev-avg"></span>
-    <div id="ev-stars"></div>
+    <div id="ev-likes"></div>
     <textarea id="ev-comment" rows="2" maxlength="300" placeholder="Comentario (opcional)"></textarea>
     <small id="ev-status" role="status"></small>
   </div>
@@ -749,7 +750,7 @@
     const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
     let dev = store('viaje-dev');
     if (!/^[a-z0-9]{16}$/.test(dev || '')) { dev = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => (b % 36).toString(36)).join(''); store('viaje-dev', dev); }
-    let mine = {}; try { mine = JSON.parse(store('viaje-mis-votos')) || {}; } catch (e) {}
+    let mine = {}; try { mine = JSON.parse(store('viaje-mis-likes')) || {}; } catch (e) {}
     let totals = {}, current = null, sent = 0;
     const textOf = ev => { const c = ev.cloneNode(true); c.querySelectorAll('b, .rate').forEach(x => x.remove()); return c.textContent.trim(); };
     const slug = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
@@ -764,37 +765,37 @@
         const t = totals[eventId(ev)]; let b = ev.querySelector('.rate');
         if (!t) { if (b) b.remove(); return; }
         if (!b) { b = document.createElement('span'); b.className = 'rate'; ev.appendChild(b); }
-        b.textContent = '★ ' + t.avg + ' (' + t.n + ')';
+        b.textContent = '👍 ' + t.si + ' · 👎 ' + t.no;
       });
       if (!current) return;
-      const t = totals[current.id], my = (mine[current.id] || {}).stars || 0;
-      $('ev-avg').textContent = t ? '★ ' + t.avg + ' · ' + t.n + (t.n === 1 ? ' voto' : ' votos') : 'Sin votos todavía';
-      [...$('ev-stars').children].forEach((b, i) => { b.classList.toggle('on', i < my); b.setAttribute('aria-pressed', i + 1 === my); });
+      const t = totals[current.id], my = (mine[current.id] || {}).vote;
+      $('ev-avg').textContent = t ? '' : 'Sin votos todavía';
+      [...$('ev-likes').children].forEach(b => { const k = b.dataset.v; b.textContent = (k === 'si' ? '👍 Me gusta ' : '👎 No me gusta ') + (t ? t[k] : 0); b.classList.toggle('on', k === my); b.setAttribute('aria-pressed', k === my); });
       $('ev-send').style.display = my ? '' : 'none';
     }
     function load() {
       const before = sent;
       fetch(API).then(r => r.json()).then(r => { if (before === sent) { totals = r; paint(); } }).catch(() => {});
     }
-    function vote(stars) {
+    function vote(choice) {
       const target = current, comment = $('ev-comment').value.trim();
       sent++;
       $('ev-status').textContent = 'Guardando…';
-      mine[target.id] = {stars, comment}; paint();
-      fetch(API, {method:'POST', body:JSON.stringify({id:target.id, dev, stars, comment, label:target.label})})
+      mine[target.id] = {vote:choice, comment}; paint();
+      fetch(API, {method:'POST', body:JSON.stringify({id:target.id, dev, vote:choice, comment, label:target.label})})
         .then(r => r.json()).then(r => {
           if (r.error) throw new Error(r.error);
-          totals = r; store('viaje-mis-votos', JSON.stringify(mine)); paint();
+          totals = r; store('viaje-mis-likes', JSON.stringify(mine)); paint();
           if (current.id === target.id) $('ev-status').textContent = '✔ Guardado';
         }).catch(() => { if (current.id === target.id) $('ev-status').textContent = '⚠ No se pudo guardar. Revisa tu señal e intenta otra vez.'; });
     }
-    for (let i = 1; i <= 5; i++) {
-      const b = Object.assign(document.createElement('button'), {type:'button', textContent:'★'});
-      b.setAttribute('aria-label', i + (i === 1 ? ' estrella' : ' estrellas'));
-      b.onclick = () => vote(i);
-      $('ev-stars').appendChild(b);
-    }
-    $('ev-send').onclick = () => mine[current.id] && vote(mine[current.id].stars);
+    ['si', 'no'].forEach(k => {
+      const b = Object.assign(document.createElement('button'), {type:'button'});
+      b.dataset.v = k;
+      b.onclick = () => vote(k);
+      $('ev-likes').appendChild(b);
+    });
+    $('ev-send').onclick = () => mine[current.id] && vote(mine[current.id].vote);
     new MutationObserver(paint).observe($('calendar'), {childList:true});
     paint(); load();
     $('calendar').addEventListener('click', e => {
@@ -814,7 +815,7 @@
       $('ev-tags').replaceChildren(...[...new Set(tags)].filter(Boolean).map(t => Object.assign(document.createElement('span'), {textContent: t})));
       current = {id: eventId(ev), label: day + ' · ' + text.slice(0, 120)};
       $('ev-comment').value = (mine[current.id] || {}).comment || '';
-      $('ev-status').textContent = mine[current.id] ? 'Puedes cambiar tu voto cuando quieras.' : 'Toca una estrella para votar.';
+      $('ev-status').textContent = mine[current.id] ? 'Puedes cambiar tu voto cuando quieras.' : '';
       paint(); load();
       $('ev-map').style.display = hits.length && cat !== 'traslado' ? '' : 'none';
       if (hits.length) $('ev-map').href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(hits[0][2]);
