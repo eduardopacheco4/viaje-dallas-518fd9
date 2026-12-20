@@ -56,6 +56,7 @@
     .map-section { margin-top:10px; }
     .map-layout { display:grid; grid-template-columns:minmax(0,3fr) minmax(250px,1fr); gap:10px; }
     #map { height:clamp(440px, 62vh, 640px); border-radius:12px; border:1px solid var(--line); z-index:0; }
+    .extras { margin-top:8px; } .extras > summary { cursor:pointer; font-weight:700; padding:8px 0; } .extras > label { display:block; padding:4px 0; }
     .stops { max-height:clamp(440px, 62vh, 640px); overflow:auto; }
     .map-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
     .map-btn { border:1px solid var(--line); background:#fff; border-radius:8px; padding:5px 12px; font-size:.82rem; font-weight:700; cursor:pointer; color:var(--blue); }
@@ -410,7 +411,7 @@
       {b:'Wendy’s', addr:'302 NE I‑35 Frontage Rd, Hillsboro', lat:32.0179, lng:-97.0945, min:226, mi:206, on:true}
     ].sort((a, c) => a.min - c.min);
     const FAST_ICON = {'McDonald’s':'🍟', 'Wendy’s':'🍔'};
-    const fastLayer = L.layerGroup().addTo(map);
+    const fastLayer = L.layerGroup(), fastMk = {};
     const fastBox = document.createElement('details');
     fastBox.className = 'fast-box';
     fastBox.innerHTML = '<summary>🍟 Comida rápida en ruta (' + FAST.length + ') · confirmar horario</summary>';
@@ -428,10 +429,46 @@
       row.className = 'fast-row' + (dim ? ' closed' : '');
       row.innerHTML = `${FAST_ICON[f.b]} <strong>${f.b}</strong> · ${f.addr}<small>${meta}${f.closed ? ' · cerrado el 25 dic' : ' · confirmar horario'}</small>`;
       row.onclick = () => { if (!map.hasLayer(fastLayer)) { fastLayer.addTo(map); document.getElementById('fast-toggle').checked = true; } map.flyTo([f.lat, f.lng], 12); mk.openPopup(); };
+      fastMk[fid] = mk;
       fastBox.appendChild(row);
     });
     list.appendChild(fastBox);
-    document.getElementById('fast-toggle').onchange = e => e.target.checked ? fastLayer.addTo(map) : map.removeLayer(fastLayer);
+    // Sección aparte: lo que no está en el plan queda abajo y sus pines solo salen al abrirla
+    const extras = document.createElement('details');
+    extras.className = 'extras';
+    extras.innerHTML = '<summary>🗺️ Otras opciones en el camino (fuera del plan)</summary>';
+    document.querySelector('.map-layout').after(extras);
+    const fastToggle = document.getElementById('fast-toggle');
+    extras.appendChild(fastToggle.closest('label'));
+    const openCards = [...list.querySelectorAll(':scope > .stop')];
+    const closedCards = [...closedBox.querySelectorAll('.stop')];
+    const stopCard = id => openCards.concat(closedCards).find(c => c.dataset.id === id);
+    let planStop = null;
+    function splitPlan(id) {
+      if (id !== undefined) planStop = id;
+      const on25 = list.style.display !== 'none';
+      const plan = ['sat', planStop, 'hotel'];
+      const top = [stopCard('sat')];
+      if (stopCard(planStop)) top.push(stopCard(planStop));
+      else if (fastMk[planStop]) {
+        const d = document.createElement('div');
+        d.className = 'stop food'; d.innerHTML = '<strong>🍟 ' + STOPS[planStop].name + '</strong>';
+        d.onclick = () => { map.flyTo(fastMk[planStop].getLatLng(), 12); fastMk[planStop].openPopup(); };
+        top.push(d);
+      }
+      top.push(stopCard('hotel'));
+      list.replaceChildren(...top);
+      openCards.filter(c => !plan.includes(c.dataset.id)).forEach(c => extras.appendChild(c));
+      closedCards.forEach(c => { if (!plan.includes(c.dataset.id)) closedBox.appendChild(c); });
+      extras.appendChild(closedBox); extras.appendChild(fastBox);
+      Object.entries(markers).forEach(([k, m]) => on25 && (extras.open || plan.includes(k)) ? m.addTo(map) : m.remove());
+      if (on25 && extras.open && fastToggle.checked) fastLayer.addTo(map); else map.removeLayer(fastLayer);
+      Object.entries(fastMk).forEach(([k, m]) => {
+        if (on25 && k === planStop) m.addTo(map); else if (!map.hasLayer(fastLayer)) m.remove();
+      });
+    }
+    extras.ontoggle = () => splitPlan();
+    fastToggle.onchange = () => splitPlan();
 
     // ---- Parada para comer → calendario (25 dic) ----
     const HOTEL_MIN = PLACES[PLACES.length - 1].min;                       // minutos de manejo SAT → hotel, sin paradas
@@ -454,6 +491,7 @@
       const stop = STOPS[id]; if (!stop) return;
       currentStop = id;
       save();
+      splitPlan(id);
       dyn.splice(0).forEach(el => el.remove());
       const dep = parseFloat(document.getElementById('dep').value), meal = parseFloat(document.getElementById('mealh').value);
       const arrive = dep + stop.min / 60, leave = arrive + meal;
@@ -584,8 +622,8 @@
       document.querySelector('.map-key').style.display = is25 ? '' : 'none';
       document.getElementById('stops').style.display = is25 ? '' : 'none';
       daylist.style.display = is25 ? 'none' : '';
-      Object.values(markers).forEach(m => is25 ? m.addTo(map) : m.remove());
-      if (is25 && document.getElementById('fast-toggle').checked) fastLayer.addTo(map); else map.removeLayer(fastLayer);
+      extras.style.display = is25 ? '' : 'none';
+      splitPlan();
       if (route25) { is25 ? route25.addTo(map) : route25.remove(); }
       map.invalidateSize();
       if (is25) {
