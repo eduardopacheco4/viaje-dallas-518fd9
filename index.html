@@ -687,5 +687,75 @@
     try { const sd = parseInt(localStorage.getItem(DKEY), 10); showDay(ALL_DAYS.some(x => x[0] === sd) ? sd : 25); } catch (e) { showDay(25); }
 
   </script>
+<style>
+  .ev { cursor:pointer; }
+  #ev-dialog { width:min(440px,92vw); border:0; border-radius:14px; padding:16px; box-shadow:0 12px 40px rgba(0,0,0,.35); }
+  #ev-dialog::backdrop { background:rgba(23,32,53,.55); }
+  #ev-dialog h3 { margin:0 0 2px; font-size:1.05rem; }
+  #ev-dialog p { margin:10px 0; line-height:1.4; }
+  #ev-tags span { display:inline-block; margin:0 6px 6px 0; padding:4px 10px; border-radius:20px; background:#eef4f6; font-size:.85rem; font-weight:700; }
+  .ev-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .ev-actions a, .ev-actions button { padding:10px 14px; border-radius:8px; border:1px solid #315d70; font:inherit; font-weight:700; text-decoration:none; background:#fff; color:#315d70; cursor:pointer; }
+  .ev-actions a#ev-vote { background:#315d70; color:#fff; }
+</style>
+<dialog id="ev-dialog" aria-labelledby="ev-title">
+  <h3 id="ev-title"></h3><small id="ev-time"></small>
+  <p id="ev-text"></p>
+  <div id="ev-tags"></div>
+  <div class="ev-actions">
+    <a id="ev-vote" target="_blank" rel="noopener">👍👎 Opinar</a>
+    <a id="ev-map" target="_blank" rel="noopener">📍 Google Maps</a>
+    <button type="button" id="ev-close">Cerrar</button>
+  </div>
+</dialog>
+<script>
+  (() => {
+    const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSdGxws2b3Ozo6z5iAO0ikRiyR_zwEo4mUESkRUri32qEm0GGQ/viewform?usp=pp_url&entry.1074766553=';
+    const DAY = ['Vie 25 dic','Sáb 26 dic','Dom 27 dic','Lun 28 dic','Mar 29 dic','Mié 30 dic','Jue 31 dic','Vie 1 ene','Sáb 2 ene'];
+    const CAT = {comida:'🍽 Comida', descanso:'😴 Descanso', atraccion:'🎡 Paseo', traslado:'🚗 Traslado'};
+    const IN = '🏠 Bajo techo', OUT = '🌳 Aire libre', WALK = '🚶 Se camina', SCI = '🔬 Ciencia', ANIM = '🐠 Animales', TIX = '🎟 Requiere boleto';
+    const PLACES_INFO = [
+      [/Grapevine Main/i, [OUT, WALK], 'Historic Main Street Grapevine TX'],
+      [/Highland Park/i, ['🎄 Luces', '🚘 En auto'], 'Highland Park Christmas lights Dallas'],
+      [/Perot/i, [IN, SCI, WALK, TIX], 'Perot Museum of Nature and Science'],
+      [/World Aquarium/i, [IN, ANIM, WALK, TIX], 'Dallas World Aquarium'],
+      [/LEGOLAND/i, [IN, TIX], 'LEGOLAND Discovery Center Grapevine'],
+      [/SEA LIFE/i, [IN, ANIM, TIX], 'SEA LIFE Grapevine Aquarium'],
+      [/Grapevine Mills/i, [IN, WALK], 'Grapevine Mills'],
+      [/ice!/i, [IN, '🧥 Mucho frío', TIX], 'Gaylord Texan Resort'],
+      [/Medieval/i, [IN, TIX], 'Medieval Times Dallas'],
+      [/Peppa Pig/i, [OUT, WALK, TIX], 'Peppa Pig Theme Park Dallas-Fort Worth'],
+      [/Stockyards/i, [OUT, WALK], 'Fort Worth Stockyards'],
+      [/Fort Worth Museum/i, [IN, SCI, TIX], 'Fort Worth Museum of Science and History'],
+      [/NorthPark/i, [IN, WALK], 'NorthPark Center Dallas'],
+      [/Cheesecake/i, [IN], 'The Cheesecake Factory Galleria Dallas'],
+      [/Maggiano/i, [IN], 'Maggiano’s NorthPark Dallas'],
+      [/Hard Eight/i, [], 'Hard Eight BBQ']
+    ];
+    const $ = id => document.getElementById(id), dlg = $('ev-dialog');
+    $('calendar').addEventListener('click', e => {
+      const ev = e.target.closest('.ev'); if (!ev) return;
+      const day = DAY[parseInt(ev.style.gridColumnStart, 10) - 2] || '';
+      const time = ev.querySelector('b').textContent;
+      const text = ev.textContent.slice(time.length).trim();
+      const cat = Object.keys(CAT).find(c => ev.classList.contains(c));
+      // Comidas, traslados y descansos solo llevan su categoría y el mapa; las etiquetas del lugar son para paseos
+      const hits = PLACES_INFO.filter(p => p[0].test(text)).sort((a, c) => text.search(a[0]) - text.search(c[0]));
+      const tags = [CAT[cat]];
+      if (cat === 'atraccion') hits.forEach(h => tags.push(...h[1]));
+      if (time.includes('✔')) tags.push('✔ Comprado');
+      $('ev-title').textContent = day;
+      $('ev-time').textContent = time;
+      $('ev-text').textContent = text;
+      $('ev-tags').replaceChildren(...[...new Set(tags)].filter(Boolean).map(t => Object.assign(document.createElement('span'), {textContent: t})));
+      $('ev-vote').href = FORM + encodeURIComponent(day + ' · ' + (text.length > 90 ? text.slice(0, 90) + '…' : text));
+      $('ev-map').style.display = hits.length && cat !== 'traslado' ? '' : 'none';
+      if (hits.length) $('ev-map').href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(hits[0][2]);
+      dlg.showModal();
+    });
+    $('ev-close').onclick = () => dlg.close();
+    dlg.addEventListener('click', e => { if (e.target === dlg) { const r = dlg.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close(); } });
+  })();
+</script>
 </body>
 </html>
