@@ -4,7 +4,6 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Plan familiar — Dallas 2026–2027</title>
-  <meta name="claude:search" content="Plan de viaje familiar de nueve días: calendario horizontal por día y hora, mapa por día con paradas y botones para abrir Google Maps, lista de reservaciones y notas. Itinerario, agenda o planificador de vacaciones.">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
@@ -50,19 +49,28 @@
     .hour-cell.alt { background:#f8f8f4; }
     .ev { z-index:1; margin:1px 2px; padding:3px 5px; overflow:hidden; border-radius:6px; border-left:6px solid; font-size:.7rem; line-height:1.22; box-shadow:0 1px 3px rgba(0,0,0,.08); }
     .ev b { display:block; font-size:.66rem; }
+    .ev.ticket { box-shadow:0 0 0 2px #1e7a46, 0 1px 3px rgba(0,0,0,.15); font-weight:600; }
+    .ev.ticket b::before { content:'🎟 '; }
     .ev.pending { background-image:repeating-linear-gradient(135deg,transparent 0 6px,rgba(255,255,255,.55) 6px 12px); }
 
     /* Mapa */
     .map-section { margin-top:10px; }
+    .map-section[hidden] { display:none; }
+    .map-section { position:fixed; inset:0; z-index:1000; margin:0; padding:8px; background:var(--paper); overflow:auto; }
+    .map-section .card { margin-bottom:0; min-height:100%; }
+    .map-section #map, .map-section .stops { height:calc(100vh - 150px); max-height:calc(100vh - 150px); }
+    .back-btn { border:0; background:var(--blue); color:#fff; border-radius:8px; padding:7px 14px; font-size:.95rem; font-weight:700; cursor:pointer; }
+    .back-btn:hover { background:#244757; }
+    .map-head h2 { margin:0; flex:1; }
+    .hour-header:not(.corner) { cursor:pointer; }
+    .hour-header:not(.corner):hover { background:#24304d; }
+    .hour-header.sel { background:#315d70; outline:2px solid #f5d785; outline-offset:-2px; }
     .map-layout { display:grid; grid-template-columns:minmax(0,3fr) minmax(250px,1fr); gap:10px; }
     #map { height:clamp(440px, 62vh, 640px); border-radius:12px; border:1px solid var(--line); z-index:0; }
-    .extras { margin-top:8px; } .extras > summary { cursor:pointer; font-weight:700; padding:8px 0; } .extras > label { display:block; padding:4px 0; }
     .stops { max-height:clamp(440px, 62vh, 640px); overflow:auto; }
     .map-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
     .map-btn { border:1px solid var(--line); background:#fff; border-radius:8px; padding:5px 12px; font-size:.82rem; font-weight:700; cursor:pointer; color:var(--blue); }
     .map-btn:hover { background:#eef4f6; }
-    .map-section .card.full { position:fixed; inset:0; z-index:1000; margin:0; border-radius:0; overflow:auto; }
-    .map-section .card.full #map, .map-section .card.full .stops { height:calc(100vh - 130px); max-height:calc(100vh - 130px); }
     .stop { border:1px solid var(--line); border-left:6px solid #e67e22; border-radius:8px; padding:7px 9px; margin-bottom:6px; background:#fff; cursor:pointer; font-size:.82rem; }
     .stop:hover, .stop.active { background:#fff3e4; }
     .stop.fixed { border-left-color:#1f6fb2; }
@@ -86,13 +94,6 @@
     .pin.reserve::after { content:'📅'; position:absolute; top:-10px; right:-10px; transform:rotate(45deg); font-size:12px; line-height:1; background:#fff; border-radius:50%; padding:1px; box-shadow:0 0 2px rgba(0,0,0,.4); }
     .badge-res { display:inline-block; background:#1f6fb2; color:#fff; border-radius:999px; padding:1px 8px; font-size:.68rem; font-weight:700; margin-left:6px; }
     .stop.closed .badge-res { font-size:.6rem; padding:0 6px; }
-    .map-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:0 0 8px; padding:6px 10px; background:#eef4f6; border:1px solid var(--line); border-radius:8px; font-size:.82rem; }
-    .map-controls select { padding:3px 6px; border:1px solid var(--line); border-radius:6px; font:inherit; }
-    .map-controls a { color:var(--blue); font-weight:700; }
-    #stop-status { flex-basis:100%; font-weight:600; }
-    #stop-status.warn { color:#b33a3a; }
-    .add-cal { margin-top:5px; border:1px solid #1f6fb2; background:#fff; color:#1f6fb2; border-radius:6px; padding:3px 9px; font-size:.74rem; font-weight:700; cursor:pointer; }
-    .add-cal:hover { background:#1f6fb2; color:#fff; }
     .stop.closed .add-cal { display:none; }
     .day-tabs { display:flex; flex-wrap:wrap; gap:5px; margin:0 0 8px; }
     .day-tab { border:1px solid var(--line); background:#fff; border-radius:8px; padding:5px 11px; font-size:.82rem; font-weight:700; cursor:pointer; color:var(--ink); }
@@ -163,6 +164,11 @@
         <span class="key-comida">Comida</span>
         <span class="key-descanso">Descanso / hotel</span>
         <span class="key-traslado">Traslado / vuelo</span>
+        <span>≈ hora estimada · rayado = hora por confirmar</span>
+        <span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;box-shadow:0 0 0 2px #1e7a46;vertical-align:-2px"></i> 🎟 con boleto comprado</span>
+        <span>👆 clic en un día para ver su mapa</span>
+        <span>🚗 manejo del día (sin tráfico ni paradas): verde &lt; 1.5 h · naranja 1.5–3 h · rojo &gt; 3 h</span>
+        <span>🌡 mín / máx en °C = promedio histórico, no pronóstico</span>
       </div>
       <div class="calendar-wrap">
         <div class="hour-calendar" id="calendar"></div>
@@ -170,24 +176,18 @@
     </section>
 
 
-    <section class="map-section" aria-label="Mapa de la ruta">
+    <section class="map-section" id="map-section" aria-label="Mapa de la ruta" hidden>
       <div class="card">
-        <div class="map-head"><h2 id="map-title">Mapa · Aeropuerto de San Antonio → Hotel (zona Galleria) (25 dic)</h2>
-          <button class="map-btn" id="map-full" type="button">⛶ Pantalla completa</button></div>
+        <div class="map-head"><button class="back-btn" id="map-close" type="button" aria-label="Volver al calendario">← Calendario</button><h2 id="map-title">Mapa · Aeropuerto de San Antonio → Hotel en Dallas (25 dic)</h2>
+          </div>
+        <p style="margin:0 0 8px;font-size:.85rem;color:var(--muted)">Toca un pin o un lugar de la lista. En gris: sin confirmar o cerrado el 25 dic. Tiempos desde el aeropuerto, sin tráfico ni paradas.</p>
         <div class="day-tabs" id="day-tabs" aria-label="Día del mapa"></div>
-        <div class="map-controls">
-          <label>Salida de San Antonio
-            <select id="dep"><option value="11.5">11:30</option><option value="12" selected>12:00</option><option value="12.5">12:30</option><option value="13">13:00</option></select></label>
-          <label>Tiempo para comer
-            <select id="mealh"><option value="1.5">1.5 h</option><option value="2" selected>2 h (sin prisa)</option><option value="2.5">2.5 h</option></select></label>
-          <span id="stop-status">Elige un lugar y pulsa “📅 Agregar al calendario”: se calcula la hora a la que pasarían y se reservan unas 2 h para comer.</span>
-        </div>
         <div class="map-key">
-          <span><i style="background:#2e8b57"></i>Recomendado y confirmado abierto el 25 dic</span>
-          <span><i style="background:#e67e22"></i>Confirmado abierto el 25 dic</span>
-          <span><i style="background:#98a2b3"></i>Sin confirmar o cerrado el 25 dic (en gris)</span>
-          <span>📅 Conviene reservar</span>
-          <label style="cursor:pointer"><input type="checkbox" id="fast-toggle" checked> <i style="background:#7d4fb3"></i>Comida rápida (McDonald’s, Wendy’s) · confirmar horario del 25</label>
+          <span><i style="background:#2e8b57"></i>Recomendado (abierto 25 dic)</span>
+          <span><i style="background:#e67e22"></i>Abierto 25 dic</span>
+          <span><i style="background:#98a2b3"></i>Sin confirmar / cerrado</span>
+          <span>📅 Reservar</span>
+          <label style="cursor:pointer"><input type="checkbox" id="fast-toggle" checked> <i style="background:#7d4fb3"></i>Comida rápida</label>
           <span><i style="background:#1f6fb2"></i>Origen / destino</span>
         </div>
         <div class="map-layout">
@@ -199,20 +199,44 @@
       </div>
     </section>
 
+    <div class="notice" style="margin-top:8px">
+      <span>⚠️</span>
+      <div><strong>Por confirmar:</strong> horarios exactos de vuelos, hora de llegada a San Antonio, conductores y clase de vehículo, el horario de LEGOLAND (26 dic), el hotel de San Antonio y las cenas sin reserva. Con ✔ están las actividades con boleto o reservación (SEA LIFE, Perot, Dallas World Aquarium, ICE!, Peppa Pig, Fort Worth Museum y la cena del 31); lo demás es propuesta. En la ida no se duerme en San Antonio; la única noche allí es la del 1 al 2 de enero. Los horarios con ≈ son estimados y los del PDF se usan solo como referencia.</div>
+    </div>
 
     <div class="grid">
+      <div class="card">
+        <h2>Ruta del viaje</h2>
+        <div class="route">
+          <div class="route-box"><strong>Monterrey</strong><br><small>MTY</small></div>
+          <div class="arrow">→</div>
+          <div class="route-box"><strong>San Antonio</strong><br><small>Vuelo y recogida de vehículos (25 dic) · noche del 1 al 2 ene</small></div>
+          <div class="arrow">→</div>
+          <div class="route-box hotel"><strong>Dallas</strong><br><small>Hotel<br>Checkout 1 ene</small></div>
+        </div>
+      </div>
 
       <div class="card">
-        <h2>Reservas prioritarias (pendientes)</h2>
+        <h2>Reservas y boletos</h2>
         <ul>
-          <li><strong>28 dic</strong> — LEGOLAND + SEA LIFE</li>
+          <li><strong>26 dic</strong> — ✔ SEA LIFE 10:30 (combo comprado). <strong>Falta reservar el horario de LEGOLAND</strong> (≈14:45)</li>
+          <li><strong>27 dic</strong> — ✔ Dallas World Aquarium ≈15:00 (comprado)</li>
+          <li><strong>27 dic</strong> — ✔ Perot Museum 11:00 (comprado)</li>
           <li><strong>29 dic</strong> — ✔ ICE! Harry Potter 11:45 (comprado)</li>
-          <li><strong>29 dic</strong> — Medieval Times</li>
-          <li><strong>30 dic</strong> — Peppa Pig Theme Park</li>
-          <li><strong>31 dic</strong> — ✔ Fort Worth Museum 10:00: boletos comprados</li>
-          <li><strong>25 dic</strong> — Cena de Navidad: por definir (Maggiano’s cerrado según su sitio)</li>
-          <li><strong>31 dic</strong> — Maggiano’s Little Italy (mesa grande; confirmar horario)</li>
-          <li><strong>Sin fecha</strong> — Dallas Arboretum</li>
+          <li><strong>30 dic</strong> — ✔ Peppa Pig Theme Park (comprado: 12 entradas + 3 estacionamientos). Sin hora de entrada, solo la fecha</li>
+          <li><strong>31 dic</strong> — ✔ Fort Worth Museum 10:00: entradas compradas (completo: los menores de 3 entran gratis)</li>
+                    <li><strong>31 dic</strong> — ✔ Maggiano’s NorthPark 19:00: mesa para el grupo reservada; tolerancia de 15 min</li>
+          <li><strong>Pendiente</strong> — 25 dic: cena de Navidad por definir (Maggiano’s cerrado según su sitio) · cenas del 26, 27 y 29 sin reserva · Dallas Arboretum sin fecha</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>Ideas para la tarde (cerca del hotel)</h2>
+        <p style="margin:0 0 6px;font-size:.85rem;color:var(--muted)">Sugerencias, sin reservación. Confirmar horarios del 26 dic antes de ir.</p>
+        <ul>
+          <li><strong>Compras:</strong> Galleria Dallas (13350 Dallas Pkwy), pegado al hotel. Todo bajo techo, fácil con carriolas y movilidad reducida. Tiene pista de patinaje en el nivel de la pista, con restaurantes cerca: se puede mirar sin patinar. Confirmar horario en galleriadallas.com.</li>
+          <li><strong>Cena rica:</strong> restaurantes del propio Galleria, para llegar a pie desde el hotel. The Cheesecake Factory ya está en el plan para el 27 dic. Para 14 personas, llamar antes y pedir mesa.</li>
+          <li><strong>Paseo tranquilo:</strong> Vitruvian Park, en Addison (3966 Vitruvian Way): luces de Navidad en árboles, gratis. La fuente que encontré es de 2025 (abierto de 5 a 11 p. m.), así que hay que confirmar que siguen en 2026.</li>
         </ul>
       </div>
 
@@ -220,6 +244,10 @@
         <h2>Consideraciones</h2>
         <ul>
           <li>Llevar abrigo: Peppa Pig y otras actividades son al aire libre.</li>
+          <li>Planificar siestas y cochecitos para los menores de 1–2 años.</li>
+          <li>Preferir menús infantiles y opciones cercanas al hotel.</li>
+          <li>Considerar movilidad reducida en atracciones y traslados.</li>
+          <li>Asignar conductores alternos en los tres vehículos.</li>
         </ul>
       </div>
 
@@ -229,6 +257,7 @@
           <li>Tour de los Dallas Cowboys.</li>
           <li>Patinaje en Galleria Dallas.</li>
           <li>The Star en Frisco.</li>
+          <li>Opcionales ya en el calendario: Reunion Tower (27 dic, ≈17:15) y Dallas Museum of Art (31 dic, ≈15:00).</li>
           <li>SNOWDAY Dallas.</li>
           <li>Dallas Arboretum y paseos navideños.</li>
                   </ul>
@@ -252,57 +281,61 @@
     const temps = [DAL, DAL, DAL, DAL, DAL, DAL, DAL, SAT, SAT];
     const E = [
       // 25 dic
-      [0,7,10.5,'Por confirmar','Vuelo MTY → San Antonio (horario según vuelo)','traslado','pending'],
-      [0,10.5,11.5,'10:30–11:30','Recoger vehículos en San Antonio','traslado'],
-      [0,12,17.5,'≈12:00–17:30','Manejo San Antonio → Dallas (≈5 h sin paradas) y comida en ruta','traslado'],
-      [0,17.5,18.5,'≈17:30','Check-in en el hotel','descanso'],
+      [0,7,10.5,'Por confirmar','Vuelo MTY → San Antonio (horario según vuelo pagado)','traslado','pending'],
+      [0,10.5,11.5,'10:30–11:30','Recoger los 3 vehículos en San Antonio','traslado'],
+      [0,12,13.45,'≈12:00–13:25','Manejo San Antonio → Corner Restaurant, JW Marriott Austin (1 h 27 min)','traslado'],
+      [0,13.45,15.45,'≈13:25–15:25','COMER en Corner Restaurant (JW Marriott, Austin): 2 h sin prisa','comida'],
+      [0,15.45,19.05,'≈15:25–19:05','Manejo Austin → Dallas (3 h 36 min)','traslado'],
+      [0,19.05,19.8,'≈19:05','Check-in hotel','descanso'],
       [0,20,22,'≈20:00–22:00','Cena de Navidad: POR DEFINIR (Maggiano’s NorthPark aparece cerrado el 25)','comida','pending'],
       // 26 dic
       [1,8,9.5,'8:00–9:30','Desayuno en el hotel','comida'],
-      [1,10,12,'Salida 10:00 · ≈10:30–12:00','Grapevine Main Street: calles históricas, tiendas y fotos (≈30 min en auto)','atraccion'],
-      [1,12,13.5,'≈12:00–13:30','Comida en Grapevine Main Street','comida'],
-      [1,14,17,'≈14:00–17:15','Regreso al hotel: descanso y siesta (salir de nuevo ≈17:15)','descanso'],
-      [1,17.75,19,'≈17:45–19:00','Luces de Highland Park en auto (al anochecer, antes del pico de tráfico)','atraccion'],
-      [1,19,20,'≈19:15–20:00','Pedir hamburguesas para llevar en In-N-Out (Midway Rd), de regreso','comida'],
-      [1,20,21.5,'≈20:15–21:30','Cena en el hotel con las hamburguesas','comida'],
+      [1,10.5,12.5,'10:30 ✔ boletos','SEA LIFE Aquarium (Grapevine Mills, salida ≈9:45, ≈30 min en auto). Combo SEA LIFE + LEGOLAND: entradas compradas. Entrar a la hora exacta','atraccion'],
+      [1,12.5,13.5,'≈12:30–13:30','Pasear por Grapevine Mills','atraccion'],
+      [1,13.5,14.5,'≈13:30–14:30','Comida en Grapevine Mills (los bebés pueden volver al hotel a dormir)','comida'],
+      [1,14.75,17.25,'≈14:45–17:15 ✔ combo pagado','LEGOLAND Discovery Center: la entrada del combo ya está pagada, pero falta RESERVAR el horario (2.5 h de juego). Pensado para los de 5–7 años; menores de 3 entran gratis','atraccion','pending'],
+      [1,17.75,19.25,'≈17:45–19:15','Regreso al hotel: descanso y tiempo libre, sin prisa','descanso'],
+      [1,19.5,21,'≈19:30–21:00','Cena tranquila cerca del hotel (por definir)','comida','pending'],
       // 27 dic
       [2,8,9.5,'8:00–9:30','Desayuno en el hotel','comida'],
-      [2,10,12.5,'Salida 9:30 · ≈10:00–12:30','Perot Museum of Nature and Science','atraccion'],
-      [2,13,14,'≈13:00–14:00','Comida','comida'],
+      [2,11,13,'11:00 ✔ boletos','Perot Museum of Nature and Science (salida ≈10:15): entrada general. Llegar a las 11:00; visita promedio ≈2 h','atraccion'],
+      [2,13,14,'≈13:00–14:00','Comida cerca','comida'],
       [2,14,15,'≈14:00–15:00','Descanso','descanso'],
-      [2,15,17.5,'≈15:00–17:30','Dallas World Aquarium','atraccion'],
+      [2,15,17,'≈15:00–17:00 ✔ boletos','Dallas World Aquarium (a ≈5 min a pie del Perot): menores de 3 gratis. Cierra ≈17:00 según fuentes sin confirmar: llegar a las 15:00','atraccion'],
+      [2,17.25,18.5,'≈17:15–18:30 opcional','OPCIONAL: Reunion Tower GeO-Deck (a ≈1 mi del acuario, vista nocturna de la ciudad). Hoy abre desde las 14:00 según una fuente; precio y hora sin confirmar, menores de 3 gratis. Si cansa a los niños, saltarlo y regresar al hotel','atraccion','pending'],
       [2,19,20.5,'≈19:00–20:30','Cena en The Cheesecake Factory (Galleria Dallas, junto al hotel; llamar para mesa de 14)','comida','pending'],
       // 28 dic
       [3,8,9.5,'8:00–9:30','Desayuno en el hotel','comida'],
-      [3,10,13,'≈10:00–13:00','LEGOLAND Discovery Center','atraccion'],
-      [3,14,15,'≈14:00–15:00','Comida en Grapevine Mills','comida'],
-      [3,15,17,'≈15:00–17:00','SEA LIFE Aquarium','atraccion'],
-      [3,17,18,'≈17:00–18:00','Compras en Grapevine Mills','atraccion'],
-      [3,19,21.5,'≈19:00–21:30','Cena en Hard Eight BBQ','comida'],
+      [3,10.5,12.5,'≈10:30–12:30','Frontiers of Flight Museum (6911 Lemmon Ave, junto a Love Field, ≈20–25 min del hotel). Sugerencia sin boleto; abre 10:00–17:00 (sin confirmar), menores de 3 gratis según fuentes','atraccion'],
+      [3,12.5,14,'≈12:30–14:00','Comida','comida'],
+      [3,14,16.25,'≈14:00–16:15','Descanso y siesta en el hotel (salir ≈16:15)','descanso'],
+      [3,16.5,19,'≈16:30–19:00','Galleria Dallas, junto al hotel: paseo, compras ligeras, pista de patinaje y cena temprano (sugerencia; confirmar horario de la pista)','atraccion'],
       // 29 dic
       [4,8,9.5,'8:00–9:30','Desayuno en el hotel','comida'],
       [4,10.5,11.5,'Salida 10:30','Traslado a Gaylord Texan (≈25 min): llegar antes de las 11:45, no hay entrada anticipada ni tardía','traslado'],
-      [4,11.75,13.25,'11:45 ✔ boleto','ice! featuring Harry Potter (Christmas Village): Duración ≈1.5 h estimada. Parka incluida (9 °F aprox.)','atraccion'],
+      [4,11.75,13.25,'11:45 ✔ boleto','ice! featuring Harry Potter (Christmas Village): entradas compradas; menores de 3 gratis. Duración ≈1.5 h estimada. Parka incluida (9 °F aprox.)','atraccion'],
       [4,13.25,14.75,'≈13:15–14:45','Comida en Gaylord Texan','comida'],
-      [4,15,17.25,'≈15:00–17:15','Regreso al hotel: descanso y siesta','descanso'],
-      [4,18,21.5,'≈18:00–21:30','Cena y espectáculo en Medieval Times','atraccion'],
+      [4,15,17.25,'≈15:00–17:15','Regreso al hotel: descanso y siesta (salir de nuevo ≈17:15)','descanso'],
+      [4,17.75,19,'≈17:45–19:00','Luces de Highland Park en auto (al anochecer, antes del pico de tráfico)','atraccion'],
+      [4,19,20,'≈19:15–20:00','Pedir hamburguesas para llevar en In-N-Out (Midway Rd), de regreso','comida'],
+      [4,20,21.5,'≈20:15–21:30','Cena en el hotel con las hamburguesas','comida'],
       // 30 dic
       [5,8,9.5,'8:00–9:30','Desayuno en el hotel','comida'],
-      [5,10,13,'≈10:00–13:00','Peppa Pig Theme Park (abrigo)','atraccion'],
+      [5,10,13,'≈10:00–13:00 ✔ boletos','Peppa Pig Theme Park (abrigo); boleto solo por fecha, sin hora','atraccion'],
       [5,13.5,14.5,'≈13:30–14:30','Comida antes de salir','comida'],
       [5,14.5,16.5,'≈14:30–16:30','Traslado a Fort Worth Stockyards','traslado'],
       [5,16.5,18.5,'≈16:30–18:30','Fort Worth Stockyards: desfile Longhorn y tiendas','atraccion'],
       [5,18.5,20.5,'≈18:30–20:30','Cena texana en Stockyards (luces)','comida'],
       // 31 dic
       [6,8,9.5,'8:00–9:30','Desayuno en el hotel','comida'],
-      [6,10,13,'10:00–13:00 ✔ boletos','Fort Worth Museum: quedarse hasta pasar el mediodía para la cuenta regresiva y el confeti de las 12:00 (Noon Year’s Eve). sin carriolas en el teatro','atraccion'],
+      [6,10,13,'10:00–13:00 ✔ boletos','Fort Worth Museum: quedarse hasta pasar el mediodía para la cuenta regresiva y el confeti de las 12:00 (Noon Year’s Eve). Entradas compradas (completo; los menores de 3 entran gratis); sin carriolas en el teatro','atraccion'],
       [6,13,14.25,'≈13:00–14:15','Comida cerca del museo (Fort Worth) antes de regresar','comida'],
-      [6,14.5,18,'≈14:30–18:00','Regreso al hotel (≈40 min), descanso y siesta','descanso'],
-      [6,19,21.5,'≈19:00–21:30','Cena de fin de año en Maggiano’s (reservar)','comida'],
+      [6,14.5,18,'≈14:30–18:00','Regreso al hotel (≈40 min), descanso y siesta. OPCIONAL: si los niños no necesitan siesta, parar en el Dallas Museum of Art (≈15:00–16:45, de paso en el centro de Dallas; abre hasta las 21:00 los jueves según una fuente; entrada general gratis, con espacios para niños)','descanso'],
+      [6,19,21.5,'19:00 ✔ reserva','Cena de fin de año en Maggiano’s NorthPark: mesa para el grupo (tolerancia 15 min)','comida'],
       [6,21.5,24,'≈21:30–00:00','Recibir 2027 en familia','atraccion'],
       // 1 ene
       [7,8,9.5,'8:00–9:30','Desayuno en el hotel','comida'],
-      [7,9.5,10.5,'≈9:30–10:30','Checkout del hotel','descanso'],
+      [7,9.5,10.5,'≈9:30–10:30','Checkout hotel','descanso'],
       [7,10.5,11.5,'≈10:30–11:30','Compras rápidas en NorthPark','atraccion'],
       [7,12,13.5,'≈12:00–13:30','Comida en Dallas','comida'],
       [7,13.5,18.5,'≈13:30–18:30','Manejo Dallas → San Antonio (≈5 h)','traslado'],
@@ -311,7 +344,7 @@
       // 2 ene
       [8,7,8,'Por confirmar','Desayuno','comida','pending'],
       [8,8,9,'Por confirmar','Traslado al aeropuerto SAT','traslado','pending'],
-      [8,9,12,'Por confirmar','Vuelo de regreso SAT → MTY (según vuelo)','traslado','pending'],
+      [8,9,12,'Por confirmar','Vuelo de regreso SAT → MTY (según vuelo pagado)','traslado','pending'],
     ];
 
     const cal = document.getElementById('calendar');
@@ -334,7 +367,7 @@
     }
 
     const evEl = E.map(([day, s, e, time, text, cat, flag]) =>
-      add(`ev ${cat}${flag ? ' ' + flag : ''}`, `<b>${time}</b>${text}`,
+      add(`ev ${cat}${flag ? ' ' + flag : ''}${/✔/.test(time) ? ' ticket' : ''}`, `<b>${time}</b>${text}`,
         `grid-column:${day + 2};grid-row:${row(s)} / ${row(e)}`));
 
   </script>
@@ -343,14 +376,14 @@
     // Lugares del mapa. 'food' = opción para comer en ruta; 'fixed' = origen/destino.
     // Coordenadas de los restaurantes: OpenStreetMap. El hotel es aproximado (confirmar pin).
     const PLACES = [
-      {id:'sat', kind:'fixed', icon:'✈️', name:'Aeropuerto de San Antonio (SAT)', lat:29.5334, lng:-98.4692, note:'Llegada del vuelo y recogida de vehículos.'},
+      {id:'sat', kind:'fixed', icon:'✈️', name:'Aeropuerto de San Antonio (SAT)', lat:29.5334, lng:-98.4692, note:'Salida: vuelo y recogida de los 3 vehículos (10:30–11:30).'},
       {id:'bucee-nb', kind:'food', rec:true, confirmed:true, icon:'🍽', name:'Buc-ee’s New Braunfels', lat:29.7269, lng:-98.0789, min:39, mi:29, note:'2760 I-35 Frontage Rd. ABIERTO el 25 dic: su FAQ oficial dice que cada tienda abre 24 h, 365 días (según el resumen de Google que compartiste). Baños, gasolina y snacks bajo techo. La comida caliente tiene horario propio: confirmar por teléfono.'},
-      {id:'corner', kind:'food', reserve:true, rec:true, confirmed:true, icon:'🏨', name:'Corner Restaurant (JW Marriott, Austin)', lat:30.2645, lng:-97.7434, min:87, mi:73, note:'Centro de Austin, dentro del JW Marriott: comedor de hotel, bajo techo. El 25 dic abre en horario normal (6:30 a. m.–12:00 a. m.) con menú texano (hamburguesas, enchiladas, tacos) y un especial navideño. Reservar mesa grande. Dato de un resumen, no verificado en su página.'},
+      {id:'corner', kind:'food', reserve:true, rec:true, confirmed:true, icon:'🏨', name:'Corner Restaurant (JW Marriott, Austin)', lat:30.2645, lng:-97.7434, min:87, mi:73, note:'Centro de Austin, dentro del JW Marriott: comedor de hotel, bajo techo. Según el texto que pegaste, el 25 dic abre en horario normal (6:30 a. m.–12:00 a. m.) con menú texano (hamburguesas, enchiladas, tacos) y un especial navideño. Reservar mesa para el grupo. Dato de un resumen, no verificado en su página.'},
       {id:'acre41', kind:'food', reserve:true, confirmed:true, icon:'🍽', name:'Acre 41 (The Otis Hotel, Austin)', lat:30.2825, lng:-97.7429, min:89, mi:74, note:'1901 San Antonio St, cerca de UT. Según el texto: abre 7 a. m.–9 p. m. el 25 dic, con cena navideña de tres tiempos y prime rib de 2 a 9 p. m. Comedor de hotel. Dato no verificado en su página; reservar.'},
       {id:'mattie', kind:'food', reserve:true, confirmed:true, icon:'🏡', name:'Mattie’s (Green Pastures, Austin)', lat:30.2449, lng:-97.7623, min:87, mi:72, note:'811 W Live Oak St. Según el texto: servicio especial de Navidad solo al mediodía y por turnos (≈10:45/12:00 a 2:45/4:00), menú familiar sureño en casona histórica con jardines. Parte del servicio puede ser al aire libre: preguntar por mesa adentro. Dato no verificado; reservar.'},
-      {id:'fogo', kind:'food', reserve:true, confirmed:true, icon:'🥩', name:'Fogo de Chão (Austin)', lat:30.2645, lng:-97.7444, min:87, mi:73, note:'200 Congress Ave, centro de Austin. abre 11 a. m.–9 p. m. el 25 dic. Churrascaría de servicio completo bajo techo; conviene reservar mesa grande. Dato no verificado en su página.'},
+      {id:'fogo', kind:'food', reserve:true, confirmed:true, icon:'🥩', name:'Fogo de Chão (Austin)', lat:30.2645, lng:-97.7444, min:87, mi:73, note:'200 Congress Ave, centro de Austin. Según el texto que pegaste: abre 11 a. m.–9 p. m. el 25 dic. Churrascaría de servicio completo bajo techo; conviene reservar mesa para el grupo. Dato no verificado en su página.'},
       {id:'pfchangs', kind:'food', reserve:true, confirmed:true, icon:'🥡', name:'P.F. Chang’s (Austin centro)', lat:30.2638, lng:-97.7414, min:87, mi:73, note:'E 2nd St, centro de Austin. Según el texto: abre ≈2–9 p. m. el 25 dic, así que a la 1:30 p. m. aún estaría cerrado. Comedor interior; reservar. Dato no verificado en su página.'},
-      {id:'soupleaf', kind:'food', reserve:true, rec:true, icon:'🍲', name:'Soupleaf Hot Pot (Austin)', lat:30.3373, lng:-97.7168, min:94, mi:78, note:'6929 Airport Blvd, cerca de la I‑35. Hot pot de buffet, bajo techo; una guía lo lista como abierto el 25 dic y como buena opción familiar. Confirmar horario y mesa grande.'},
+      {id:'soupleaf', kind:'food', reserve:true, rec:true, icon:'🍲', name:'Soupleaf Hot Pot (Austin)', lat:30.3373, lng:-97.7168, min:94, mi:78, note:'6929 Airport Blvd, cerca de la I‑35. Hot pot de buffet, bajo techo; una guía lo lista como abierto el 25 dic y como buena opción familiar. Confirmar horario y mesa para el grupo.'},
       {id:'central-market', kind:'food', closed:true, icon:'🛒', name:'Central Market (Austin)', lat:30.3073, lng:-97.7397, min:94, mi:77, note:'4001 N Lamar Blvd. Varias guías de Navidad 2026 lo listan cerrado el 25 dic. Confirmar por teléfono.'},
       {id:'kerbey', kind:'food', closed:true, icon:'🥞', name:'Kerbey Lane Cafe (Austin)', lat:30.3080, lng:-97.7505, min:93, mi:77, note:'3704 Kerbey Ln. Su FAQ oficial dice que no abre el 25 dic y reabre el 26 a las 7 a. m. (un listado de Yelp se contradice). Confirmar por teléfono.'},
       {id:'rr-donuts', kind:'food', icon:'🍩', name:'Round Rock Donuts', lat:30.5095, lng:-97.6799, min:107, mi:91, note:'106 W Liberty Ave, Round Rock. Dona artesanal de levadura, ideal como snack para llevar. Según una guía abre ≈4:30–18:30: confirmar el 25 dic.'},
@@ -359,7 +392,7 @@
       {id:'slovacek', kind:'food', confirmed:true, icon:'🥐', name:'Slovacek’s (West)', lat:31.8016, lng:-97.1027, min:212, mi:191, note:'214 Melodie Dr, junto a la I‑35. Según el texto: abre el 25 dic de 6 a. m. a 5 p. m. (kolaches, pan dulce y sándwiches). Última parada antes de Dallas. Dato no verificado en su página.'},
       {id:'bucee-hillsboro', kind:'food', confirmed:true, icon:'⛽', name:'Buc-ee’s Hillsboro', lat:32.0469, lng:-97.0921, min:229, mi:208, note:'US‑77, Hillsboro. Abre 24 h, 365 días según el FAQ de Buc-ee’s (resumen de Google). Baños y gasolina antes de llegar a Dallas; la comida caliente tiene horario propio.'},
       {id:'czech', kind:'food', icon:'🥐', name:'Czech Stop (West)', lat:31.8032, lng:-97.0993, min:211, mi:191, note:'Panadería de kolaches sobre la I-35, cerca de Dallas. Buen snack final; confirmar horario.'},
-      {id:'hotel', kind:'fixed', icon:'🏨', name:'Hotel (zona Galleria)', lat:32.9318, lng:-96.8190, min:303, mi:278, note:'Pin aproximado. ≈5 h de manejo sin paradas.'}
+      {id:'hotel', kind:'fixed', icon:'🏨', name:'Hotel en Dallas', lat:32.9318, lng:-96.8190, min:303, mi:278, note:'Pin aproximado. ≈5 h de manejo sin paradas.'}
     ];
 
     const map = L.map('map', {scrollWheelZoom:false}).setView([30.9, -97.5], 7);
@@ -370,9 +403,7 @@
     const closedBox = document.createElement('div');
     closedBox.className = 'closed-box';
     closedBox.innerHTML = '<h4>Sin confirmar o cerrados el 25 dic · toca para ver detalle</h4>';
-    const STOPS = {};
     PLACES.forEach(pl => {
-      if (pl.min && pl.kind === 'food') STOPS[pl.id] = {name: pl.name, min: pl.min};
       // Solo se destaca lo que su propia página confirme abierto el 25 dic (pl.confirmed). El resto, en gris.
       const dim = pl.closed || (pl.kind === 'food' && !pl.confirmed);
       const rec = pl.rec && !dim;
@@ -382,11 +413,11 @@
         html:`<div class="pin ${pl.kind}${rec ? ' rec' : ''}${dim ? ' closed' : ''}${pl.reserve ? ' reserve' : ''}"><span>${rec ? '⭐' : pl.icon}</span></div>`});
       const meta = pl.min ? `${fmt(pl.min)} · ${pl.mi} mi desde SAT` : '';
       const m = L.marker([pl.lat, pl.lng], {icon, zIndexOffset: rec ? 1000 : (dim ? -1000 : 0)}).addTo(map)
-        .bindPopup(`<strong>${pl.name}</strong>${pl.rec ? ' <span class="badge-rec">Recomendado</span>' : ''}${dim ? ` <span class="badge-closed">${tag}</span>` : ''}${pl.reserve ? ' <span class="badge-res">📅 Reservar</span>' : ''}<br>${meta ? meta + '<br>' : ''}${pl.note}<br><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${pl.lat},${pl.lng}">Abrir en Google Maps</a>${STOPS[pl.id] ? `<br><button class="add-cal" onclick="addToCalendar('${pl.id}')">📅 Agregar al calendario</button>` : ''}`);
+        .bindPopup(`<strong>${pl.name}</strong>${pl.rec ? ' <span class="badge-rec">Recomendado</span>' : ''}${dim ? ` <span class="badge-closed">${tag}</span>` : ''}${pl.reserve ? ' <span class="badge-res">📅 Reservar</span>' : ''}<br>${meta ? meta + '<br>' : ''}${pl.note}<br><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${pl.lat},${pl.lng}">Abrir en Google Maps</a>`);
       markers[pl.id] = m;
       const d = document.createElement('div');
       d.className = 'stop ' + pl.kind + (rec ? ' rec' : '') + (dim ? ' closed' : ''); d.dataset.id = pl.id;
-      d.innerHTML = `<strong>${rec ? '⭐' : pl.icon} ${pl.name}${rec ? '<span class="badge-rec">Recomendado</span>' : ''}${pl.reserve ? '<span class="badge-res">📅 Reservar</span>' : ''}</strong>${meta ? `<span class="meta">${meta}</span><br>` : ''}<small>${pl.note}</small>${STOPS[pl.id] ? `<br><button class="add-cal" onclick="event.stopPropagation();addToCalendar('${pl.id}')">📅 Agregar al calendario</button>` : ''}`;
+      d.innerHTML = `<strong>${rec ? '⭐' : pl.icon} ${pl.name}${rec ? '<span class="badge-rec">Recomendado</span>' : ''}${pl.reserve ? '<span class="badge-res">📅 Reservar</span>' : ''}</strong>${meta ? `<span class="meta">${meta}</span><br>` : ''}<small>${pl.note}</small>`;
       d.onclick = () => { map.flyTo([pl.lat, pl.lng], 11); m.openPopup();
         document.querySelectorAll('.stop').forEach(x => x.classList.toggle('active', x === d)); };
       (dim ? closedBox : list).appendChild(d);
@@ -408,115 +439,29 @@
       {b:'Wendy’s', addr:'302 NE I‑35 Frontage Rd, Hillsboro', lat:32.0179, lng:-97.0945, min:226, mi:206, on:true}
     ].sort((a, c) => a.min - c.min);
     const FAST_ICON = {'McDonald’s':'🍟', 'Wendy’s':'🍔'};
-    const fastLayer = L.layerGroup(), fastMk = {};
+    const fastLayer = L.layerGroup().addTo(map);
     const fastBox = document.createElement('details');
     fastBox.className = 'fast-box';
     fastBox.innerHTML = '<summary>🍟 Comida rápida en ruta (' + FAST.length + ') · confirmar horario</summary>';
     FAST.forEach((f, i) => {
-      const fid = 'fast' + i; STOPS[fid] = {name: f.b + ' (' + f.addr + ')', min: f.min};
-      const dim = f.closed || !f.on;
+            const dim = f.closed || !f.on;
       const sz = dim ? 16 : 22;
       const meta = `${fmt(f.min)} · ${f.mi} mi desde SAT`;
       const note = f.closed ? 'Cerrado el 25 dic (política de la cadena en EE. UU.).' : OPEN_NOTE + ' (Activado por ti, aún no confirmado en su página.)';
       const mk = L.marker([f.lat, f.lng], {zIndexOffset: dim ? -1000 : 100, icon: L.divIcon({className:'', iconSize:[sz,sz], iconAnchor:[sz/2,sz], popupAnchor:[0,-sz+4],
         html:`<div class="pin fast${dim ? ' closed' : ''}"><span>${FAST_ICON[f.b]}</span></div>`})})
-        .bindPopup(`<strong>${f.b}</strong>${dim ? ` <span class="badge-closed">${f.closed ? 'Cerrado 25 dic' : 'Sin confirmar 25 dic'}</span>` : ''}<br>${f.addr}<br>${meta}<br>${note}<br><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${f.lat},${f.lng}">Abrir en Google Maps</a><br><button class="add-cal" onclick="addToCalendar('${fid}')">📅 Agregar al calendario</button>`)
+        .bindPopup(`<strong>${f.b}</strong>${dim ? ` <span class="badge-closed">${f.closed ? 'Cerrado 25 dic' : 'Sin confirmar 25 dic'}</span>` : ''}<br>${f.addr}<br>${meta}<br>${note}<br><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${f.lat},${f.lng}">Abrir en Google Maps</a>`)
         .addTo(fastLayer);
       const row = document.createElement('div');
       row.className = 'fast-row' + (dim ? ' closed' : '');
       row.innerHTML = `${FAST_ICON[f.b]} <strong>${f.b}</strong> · ${f.addr}<small>${meta}${f.closed ? ' · cerrado el 25 dic' : ' · confirmar horario'}</small>`;
       row.onclick = () => { if (!map.hasLayer(fastLayer)) { fastLayer.addTo(map); document.getElementById('fast-toggle').checked = true; } map.flyTo([f.lat, f.lng], 12); mk.openPopup(); };
-      fastMk[fid] = mk;
       fastBox.appendChild(row);
     });
     list.appendChild(fastBox);
-    // Sección aparte: lo que no está en el plan queda abajo y sus pines solo salen al abrirla
-    const extras = document.createElement('details');
-    extras.className = 'extras';
-    extras.innerHTML = '<summary>🗺️ Otras opciones en el camino (fuera del plan)</summary>';
-    document.querySelector('.map-layout').after(extras);
-    const fastToggle = document.getElementById('fast-toggle');
-    extras.appendChild(fastToggle.closest('label'));
-    const openCards = [...list.querySelectorAll(':scope > .stop')];
-    const closedCards = [...closedBox.querySelectorAll('.stop')];
-    const stopCard = id => openCards.concat(closedCards).find(c => c.dataset.id === id);
-    let planStop = null;
-    function splitPlan(id) {
-      if (id !== undefined) planStop = id;
-      const on25 = list.style.display !== 'none';
-      const plan = ['sat', planStop, 'hotel'];
-      const top = [stopCard('sat')];
-      if (stopCard(planStop)) top.push(stopCard(planStop));
-      else if (fastMk[planStop]) {
-        const d = document.createElement('div');
-        d.className = 'stop food'; d.innerHTML = '<strong>🍟 ' + STOPS[planStop].name + '</strong>';
-        d.onclick = () => { map.flyTo(fastMk[planStop].getLatLng(), 12); fastMk[planStop].openPopup(); };
-        top.push(d);
-      }
-      top.push(stopCard('hotel'));
-      list.replaceChildren(...top);
-      openCards.filter(c => !plan.includes(c.dataset.id)).forEach(c => extras.appendChild(c));
-      closedCards.forEach(c => { if (!plan.includes(c.dataset.id)) closedBox.appendChild(c); });
-      extras.appendChild(closedBox); extras.appendChild(fastBox);
-      Object.entries(markers).forEach(([k, m]) => on25 && (extras.open || plan.includes(k)) ? m.addTo(map) : m.remove());
-      if (on25 && extras.open && fastToggle.checked) fastLayer.addTo(map); else map.removeLayer(fastLayer);
-      Object.entries(fastMk).forEach(([k, m]) => {
-        if (on25 && k === planStop) m.addTo(map); else if (!map.hasLayer(fastLayer)) m.remove();
-      });
-    }
-    extras.ontoggle = () => splitPlan();
-    fastToggle.onchange = () => splitPlan();
+    document.getElementById('fast-toggle').onchange = e => e.target.checked ? fastLayer.addTo(map) : map.removeLayer(fastLayer);
 
-    // ---- Parada para comer → calendario (25 dic) ----
-    const HOTEL_MIN = PLACES[PLACES.length - 1].min;                       // minutos de manejo SAT → hotel, sin paradas
-    const DINNER_START = 20;                           // la cena del bloque "por definir"
-    const dyn = [];                                    // bloques dinámicos del calendario
-    let currentStop = null;
-    const KEY = 'plan-viaje-parada-25dic';
-    const save = () => { try { localStorage.setItem(KEY, JSON.stringify({id: currentStop, dep: document.getElementById('dep').value, meal: document.getElementById('mealh').value})); } catch (e) {} };
-    const fT = h => { const m = Math.round(h * 12) * 5, hh = Math.floor(m / 60) % 24, mm = m % 60; return hh + ':' + String(mm).padStart(2, '0'); };
     const dur = min => (min >= 60 ? Math.floor(min / 60) + ' h ' : '') + (min % 60 ? (min % 60) + ' min' : '');
-    function clearCalendarStop() {
-      dyn.splice(0).forEach(el => el.remove());
-      evEl[2].style.display = ''; evEl[3].style.display = '';   // vuelven manejo y check-in originales
-      currentStop = null;
-      try { localStorage.setItem(KEY, JSON.stringify({id: null})); } catch (e) {}
-      const st = document.getElementById('stop-status'); st.classList.remove('warn');
-      st.textContent = 'Elige un lugar y pulsa “📅 Agregar al calendario”: se calcula la hora a la que pasarían y se reservan unas 2 h para comer.';
-    }
-    function addToCalendar(id) {
-      const stop = STOPS[id]; if (!stop) return;
-      currentStop = id;
-      save();
-      splitPlan(id);
-      dyn.splice(0).forEach(el => el.remove());
-      const dep = parseFloat(document.getElementById('dep').value), meal = parseFloat(document.getElementById('mealh').value);
-      const arrive = dep + stop.min / 60, leave = arrive + meal;
-      const hotelArr = leave + (HOTEL_MIN - stop.min) / 60;
-      evEl[2].style.display = 'none'; evEl[3].style.display = 'none';
-      const put = (s, e, time, text, cat, flag) => dyn.push(add(`ev ${cat}${flag ? ' ' + flag : ''}`, `<b>${time}</b>${text}`,
-        `grid-column:2;grid-row:${row(s)} / ${row(Math.max(e, s + 0.5))}`));
-      put(dep, arrive, `≈${fT(dep)}–${fT(arrive)}`, `Manejo San Antonio → ${stop.name} (${dur(stop.min)})`, 'traslado');
-      put(arrive, leave, `≈${fT(arrive)}–${fT(leave)}`, `COMER en ${stop.name}: ${meal} h sin prisa`, 'comida');
-      put(leave, hotelArr, `≈${fT(leave)}–${fT(hotelArr)}`, `Manejo ${stop.name} → Dallas (${dur(HOTEL_MIN - stop.min)})`, 'traslado');
-      if (hotelArr < DINNER_START) put(hotelArr, Math.min(hotelArr + 0.75, DINNER_START), `≈${fT(hotelArr)}`, 'Check-in en el hotel', 'descanso');
-      const st = document.getElementById('stop-status');
-      const late = hotelArr + 0.5 > DINNER_START;
-      st.classList.toggle('warn', late);
-      st.textContent = `Parada: ${stop.name} · llegada ≈${fT(arrive)}, comida hasta ≈${fT(leave)}, llegada a Dallas ≈${fT(hotelArr)}.` +
-        (late ? ' ⚠ Llegarían muy justo para la cena de las 20:00: conviene salir antes, comer menos tiempo o elegir una parada más cercana.' : '');
-    }
-    ['dep', 'mealh'].forEach(i => document.getElementById(i).onchange = () => currentStop && addToCalendar(currentStop));
-    // Al recargar: restaurar la parada y los tiempos que se habían elegido
-    try {
-      const raw = localStorage.getItem(KEY);
-      const saved = raw ? JSON.parse(raw) : {id: 'corner', dep: '12', meal: '2'};   // por defecto: la parada elegida
-      if (saved && STOPS[saved.id]) {
-        document.getElementById('dep').value = saved.dep;
-        document.getElementById('mealh').value = saved.meal;
-        addToCalendar(saved.id);
-      }
-    } catch (e) {}
 
     // Ruta por carretera (OSRM público); si falla, línea recta entre paradas.
     const sat = PLACES[0], hotel = PLACES[PLACES.length-1];
@@ -540,59 +485,51 @@
     // Zoom con rueda solo después de hacer clic en el mapa (para no atrapar el scroll de la página).
     map.on('focus', () => map.scrollWheelZoom.enable());
     map.on('blur', () => map.scrollWheelZoom.disable());
-    // Pantalla completa
-    const card = document.querySelector('.map-section .card'), fullBtn = document.getElementById('map-full');
-    const setFull = on => {
-      card.classList.toggle('full', on);
-      document.body.style.overflow = on ? 'hidden' : '';
-      fullBtn.textContent = on ? '✕ Salir de pantalla completa' : '⛶ Pantalla completa';
-      setTimeout(() => map.invalidateSize(), 50);
-    };
-    fullBtn.onclick = () => setFull(!card.classList.contains('full'));
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') setFull(false); });
-
     // ---- Vista por día: del 26 en adelante ya están en Dallas ----
-    const HOTEL_P = {hotel:true, n:'Hotel (zona Galleria)', lat:32.9318, lng:-96.8190, icon:'🏨', note:'Pin aproximado.'};
+    const HOTEL_P = {hotel:true, n:'Hotel en Dallas', lat:32.9318, lng:-96.8190, icon:'🏨', note:'Pin aproximado.'};
     const Hh = t => ({...HOTEL_P, t});
     const PROP = ' Propuesta del itinerario: sin boleto ni reservación todavía.';
     const DAYS = {
-      26: {tab:'Sáb 26', title:'Sáb. 26 dic · Grapevine y Highland Park', tips:[
-          'Mejor horario (sábado): al anochecer, ≈17:45, o después de las 21:00. Pico de tráfico ≈18:30–21:00.',
+      26: {tab:'Sáb 26', title:'Sáb. 26 dic · SEA LIFE y LEGOLAND', stops:[Hh('Salida ≈9:30'),
+        {n:'SEA LIFE + LEGOLAND Discovery Center (Grapevine Mills)', lat:32.9666, lng:-97.0435, icon:'🐠', t:'10:30 ✔ boletos · LEGOLAND ≈14:45 (por reservar)', note:'3000 Grapevine Mills Pkwy. SEA LIFE 10:30 (boletos comprados); paseo por el mall ≈12:30–13:30; comida ≈13:30–14:30; LEGOLAND ≈14:45–17:15: el combo ya está pagado, pero falta reservar el horario. Los bebés pueden descansar en el hotel.'},
+        {...HOTEL_P, t:'≈17:45 descanso · cena tranquila ≈19:30'}]},
+      27: {tab:'Dom 27', title:'Dom. 27 dic · Dallas centro y Galleria', stops:[Hh('Salida ≈10:15'),
+        {n:'Perot Museum of Nature and Science', lat:32.7869, lng:-96.8064, icon:'🔬', t:'11:00 ✔ boletos', note:'2201 N Field St. Estacionamiento Lot B (bajo Woodall Rodgers, entrada por Broom St), por orden de llegada.'},
+        {n:'Dallas World Aquarium', lat:32.7834, lng:-96.8052, icon:'🐠', t:'≈15:00–17:00 ✔ boletos', note:'1801 N Griffin St.; menores de 3 gratis. Comida y descanso antes (≈13:00–15:00). Cierre ≈17:00 (sin confirmar).'},
+        {n:'Reunion Tower GeO-Deck (opcional)', lat:32.7757, lng:-96.8089, icon:'🗼', t:'≈17:15–18:30 opcional', note:'300 Reunion Blvd E. Mirador techado a ≈1 mi del acuario. Opcional, sin boleto: confirmar horario del 27 dic, precio (menores de 3 gratis) y si aceptan cochecitos. Pin aproximado.'},
+        Hh('Regreso ≈18:30'),
+        {n:'The Cheesecake Factory (Galleria Dallas)', lat:32.9307, lng:-96.8196, icon:'🍰', t:'≈19:00–20:30', note:'13350 Dallas Pkwy, dentro del Galleria, junto al hotel. Bajo techo, menú infantil y fácil acceso para movilidad reducida. Llamar para mesa de 14 y confirmar horario del 27 dic. Pin aproximado; sugerencia, sin reservación.'}]},
+      28: {tab:'Lun 28', title:'Lun. 28 dic · Frontiers of Flight y Galleria', stops:[Hh('Desayuno ≈8:00'),
+        {n:'Frontiers of Flight Museum', lat:32.8455, lng:-96.8508, icon:'✈️', t:'≈10:30–12:30', note:'6911 Lemmon Ave, junto a Love Field. Aviones y exhibiciones techadas. Pin aproximado. Sugerencia sin boleto: confirmar horario (≈10:00–17:00) y precios.'},
+        {...HOTEL_P, t:'≈12:30 comida y descanso ≈14:00–16:15'},
+        {n:'Galleria Dallas', lat:32.9307, lng:-96.8196, icon:'🛍', t:'≈16:30–19:00', note:'Junto al hotel: paseo, compras ligeras, pista de patinaje y cena temprano. Sugerencia, sin reservación.'}
+        ]},
+      29: {tab:'Mar 29', title:'Mar. 29 dic · ICE! y Luces de Highland Park', tips:[
+          'Mejor horario: al anochecer, ≈17:45 (estimado). El pico de tráfico suele ser ≈18:30–21:00; confirmar para el martes.',
           'Cuellos de botella: Preston Rd, Armstrong Pkwy, Beverly Dr y Lakeside Dr.',
           'No entrar directo por Preston Rd: acceder desde el sur por Turtle Creek Blvd → Lakeside Dr.',
           'Se comparte la calle con carruajes de caballos, pedicabs y peatones: ir lento y constante, sin detenerse ni bloquear cocheras; hacer caso a la policía.',
-          'Highland Park Village: el sábado las tiendas cierran ≈18:00, pero las luces (~1.5 millones) siguen encendidas.',
+          'Highland Park Village: confirmar el horario de las tiendas del 29 dic; las luces (~1.5 millones) siguen encendidas al anochecer.',
           'Esta ruta viene de una guía generada con Gemini; no está verificada. El recorrido rojo une los puntos por carretera y es aproximado.'],
-        stops:[Hh('Salida 10:00'),
-        {n:'Grapevine Main Street', lat:32.9337, lng:-97.0774, icon:'🎄', t:'≈10:30–13:30', note:'Centro histórico de Grapevine, “Capital de la Navidad de Texas”: tiendas, restaurantes, catas de vino y luces. Movido desde el 27 dic. Las calles pueden cerrarse por eventos.'+PROP},
-        {...HOTEL_P, t:'≈14:00–17:15 siesta · salir ≈17:15'},
+        stops:[Hh('Salida 10:30'),
+        {n:'Gaylord Texan Resort (ice! featuring Harry Potter)', lat:32.9547, lng:-97.0641, icon:'❄️', t:'11:45 ✔ boleto · comida ≈13:15–14:45', note:'1501 Gaylord Trail, Grapevine. Estacionamiento Convention Center prepagado (3 vehículos). Llegar antes de las 11:45: no hay entrada anticipada ni tardía. Parka incluida; llevar abrigo.'},
+        {...HOTEL_P, t:'≈15:00–17:15 siesta · salir ≈17:15'},
         {n:'Entrada: Turtle Creek Blvd → Lakeside Dr', lat:32.8195, lng:-96.8001, icon:'🚗', t:'≈17:45', note:'Entrar por el sur y subir por Lakeside Drive: árboles iluminados y mansiones clásicas.'},
         {n:'Prather Park (Lakeside Dr)', lat:32.8272, lng:-96.7976, icon:'🌳', t:'≈18:00', note:'Abierto 24 h. Bajar la velocidad: se reflejan las luces en el agua y las casas frente al parque.'},
         {n:'Flippen Park', lat:32.8309, lng:-96.8118, icon:'🌳', t:'≈18:15', note:'Cerca de N Versailles Ave. De aquí, a Beverly Drive rumbo al oeste.'},
         {n:'Beverly Drive', lat:32.8324, lng:-96.8155, icon:'🏡', t:'≈18:25', note:'Famosa por mansiones con decoraciones muy elaboradas. Mantener el flujo, sin frenar en seco.'},
         {n:'Armstrong Pkwy cerca de Preston Rd (Landmark Pecan Tree)', lat:32.8263, lng:-96.8091, icon:'🎄', t:'≈18:40', note:'Aquí está el árbol iluminado emblemático. Es el tramo más lento del recorrido. Ubicación aproximada.'},
         {n:'Highland Park Village', lat:32.8363, lng:-96.8065, icon:'✨', t:'≈19:00', note:'47 Highland Park Village (Preston Rd y Mockingbird Ln). Si no quieren buscar estacionamiento, rodear la cuadra por Mockingbird Ln y salir a la avenida principal.'+PROP},
-        {n:'In-N-Out Burger (Midway Rd)', lat:32.9240, lng:-96.8388, icon:'🍔', t:'≈19:30–20:00', reserve:false, note:'12909 Midway Rd, a unos 6 min del hotel. Hamburguesas rápidas para llevar: con un grupo grande conviene repartir el pedido o entrar a pedir y esperar ≈20–25 min. Confirmar horario del 26 dic. Alternativa de camino: Hopdoddy Burger Bar (6030 Luther Ln, Preston Center), a 6 min del Village, pero más lenta.'+PROP},
+        {n:'In-N-Out Burger (Midway Rd)', lat:32.9240, lng:-96.8388, icon:'🍔', t:'≈19:30–20:00', reserve:false, note:'12909 Midway Rd, a unos 6 min del hotel. Hamburguesas rápidas para llevar: con un grupo grande conviene repartir el pedido o entrar a pedir y esperar ≈20–25 min. Confirmar horario del 29 dic. Alternativa de camino: Hopdoddy Burger Bar (6030 Luther Ln, Preston Center), a 6 min del Village, pero más lenta.'+PROP},
         Hh('Cena en el hotel ≈20:15')]},
-      27: {tab:'Dom 27', title:'Dom. 27 dic · Dallas centro y Galleria', stops:[Hh('Salida 9:30'),
-        {n:'Perot Museum of Nature and Science', lat:32.7869, lng:-96.8064, icon:'🔬', t:'≈10:00–12:30', note:'2201 N Field St.'+PROP},
-        {n:'Dallas World Aquarium', lat:32.7834, lng:-96.8052, icon:'🐠', t:'≈15:00–17:30', note:'1801 N Griffin St. Comida y descanso antes (≈13:00–15:00).'+PROP},
-        Hh('Regreso ≈18:00'),
-        {n:'The Cheesecake Factory (Galleria Dallas)', lat:32.9307, lng:-96.8196, icon:'🍰', t:'≈19:00–20:30', note:'13350 Dallas Pkwy, dentro del Galleria, junto al hotel. Bajo techo, menú infantil y fácil acceso para movilidad reducida. Llamar para mesa de 14 y confirmar horario del 27 dic. Pin aproximado; sugerencia, sin reservación.'}]},
-      28: {tab:'Lun 28', title:'Lun. 28 dic · Grapevine Mills y Coppell', stops:[Hh('Salida ≈9:30'),
-        {n:'LEGOLAND + SEA LIFE + Grapevine Mills', lat:32.9666, lng:-97.0435, icon:'🧱', t:'≈10:00–18:00', note:'3000 Grapevine Mills Pkwy. LEGOLAND ≈10:00–13:00; comida y SEA LIFE ≈14:00–18:00; compras en el mall.'+PROP},
-        {n:'Hard Eight BBQ (Coppell)', lat:32.9544, lng:-97.0100, icon:'🍖', t:'≈19:00–21:30', note:'688 Freeport Pkwy, Coppell. Cena. Confirmar horario.'+PROP}, Hh('Regreso ≈21:30')]},
-      29: {tab:'Mar 29', title:'Mar. 29 dic · ICE! en Gaylord y Medieval Times', stops:[Hh('Salida 10:30'),
-        {n:'Gaylord Texan Resort (ice! featuring Harry Potter)', lat:32.9547, lng:-97.0641, icon:'❄️', t:'11:45 ✔ boleto · comida ≈13:15–14:45', note:'1501 Gaylord Trail, Grapevine. Boleto comprado. Estacionamiento Convention Center prepagado. Llegar antes de las 11:45: no hay entrada anticipada ni tardía. Parka incluida; llevar abrigo.'},
-        Hh('Regreso ≈15:00 · siesta'),
-        {n:'Medieval Times', lat:32.7998, lng:-96.8233, icon:'🏰', t:'≈18:00–21:30', note:'2021 N Stemmons Fwy. Cena y espectáculo. Reserva prioritaria.'+PROP}, Hh('Regreso ≈21:30')]},
       30: {tab:'Mié 30', title:'Mié. 30 dic · Peppa Pig y Fort Worth', stops:[Hh('Salida ≈9:00'),
-        {n:'Peppa Pig Theme Park', lat:32.8485, lng:-97.1967, icon:'🐷', t:'≈10:00–13:00', note:'8851 Boulevard 26, North Richland Hills. Al aire libre: llevar abrigo. Reserva prioritaria.'+PROP},
+        {n:'Peppa Pig Theme Park', lat:32.8485, lng:-97.1967, icon:'🐷', t:'≈10:00–13:00 ✔', note:'8851 Boulevard 26, North Richland Hills. Al aire libre: llevar abrigo. ✔ Boletos comprados.'+PROP},
         {n:'Fort Worth Stockyards', lat:32.7887, lng:-97.3465, icon:'🤠', t:'≈13:30–20:30', note:'Desfile Longhorn, tiendas, luces y cena texana.'+PROP}, Hh('Regreso ≈20:30')]},
       31: {tab:'Jue 31', title:'Jue. 31 dic · Fort Worth y fin de año', stops:[Hh('Salida ≈9:00'),
-        {n:'Fort Worth Museum of Science and History', lat:32.7442, lng:-97.3693, icon:'🔭', t:'10:00–13:00', note:'1600 Gendy St. Estancia hasta ≈13:00 para la cuenta regresiva de las 12:00. Noon Year’s Eve. Boletos de exhibiciones a las 10:00. Sin carriolas en el teatro ni comida de fuera; no hay entrada tardía a las funciones.'},
-        {...HOTEL_P, t:'≈14:30–18:00 descanso'},
-        {n:'Maggiano’s Little Italy (NorthPark)', lat:32.8670, lng:-96.7727, icon:'🍝', t:'≈19:00–24:00', note:'Cena de fin de año y recibir 2027. Confirmar horario y reservar mesa grande.'+PROP}, Hh('Regreso')]},
+        {n:'Fort Worth Museum of Science and History', lat:32.7442, lng:-97.3693, icon:'🔭', t:'10:00–13:00', note:'1600 Gendy St. Estancia hasta ≈13:00 para la cuenta regresiva de las 12:00. Noon Year’s Eve. Boletos de exhibiciones a las 10:00. Boletos completos: los menores de 3 entran gratis. Sin carriolas en el teatro ni comida de fuera; no hay entrada tardía a las funciones.'},
+        {n:'Dallas Museum of Art (opcional)', lat:32.7878, lng:-96.8010, icon:'🎨', t:'≈15:00–16:45 opcional', note:'1717 N Harwood St. Entrada general gratis (sin confirmar); espacios para niños: Arturo’s Nest (bebés y niños pequeños) y galería para 5–8 años. Opcional en lugar de la siesta; confirmar horario del 31 dic. Pin aproximado.'},
+        {...HOTEL_P, t:'≈17:00–18:30 descanso'},
+        {n:'Maggiano’s Little Italy (NorthPark)', lat:32.8670, lng:-96.7727, icon:'🍝', t:'19:00 ✔', note:'Cena de fin de año y recibir 2027. Mesa para el grupo reservada.'+PROP}, Hh('Regreso')]},
       32: {tab:'Vie 1', title:'Vie. 1 ene · Dallas → San Antonio', stops:[Hh('Desayuno 8:00–9:30 · checkout ≈9:30'),
         {n:'NorthPark Center', lat:32.8685, lng:-96.7736, icon:'🛍', t:'≈9:30–11:00', note:'Compras rápidas antes de salir.'+PROP},
         {n:'San Antonio (noche del 1 al 2; aeropuerto como referencia)', lat:29.5334, lng:-98.4692, icon:'🛏', t:'≈12:00 salida · llegada ≈17:30', note:'El alojamiento en San Antonio no está confirmado: el pin marca el aeropuerto solo como referencia.'}]},
@@ -615,16 +552,15 @@
       document.querySelectorAll('.day-tab').forEach(b => b.classList.toggle('active', +b.dataset.day === d));
       dayLayer.clearLayers();
       const is25 = d === 25;
-      document.querySelector('.map-controls').style.display = is25 ? '' : 'none';
       document.querySelector('.map-key').style.display = is25 ? '' : 'none';
       document.getElementById('stops').style.display = is25 ? '' : 'none';
       daylist.style.display = is25 ? 'none' : '';
-      extras.style.display = is25 ? '' : 'none';
-      splitPlan();
+      Object.values(markers).forEach(m => is25 ? m.addTo(map) : m.remove());
+      if (is25 && document.getElementById('fast-toggle').checked) fastLayer.addTo(map); else map.removeLayer(fastLayer);
       if (route25) { is25 ? route25.addTo(map) : route25.remove(); }
       map.invalidateSize();
       if (is25) {
-        document.getElementById('map-title').textContent = 'Mapa · Aeropuerto de San Antonio → Hotel (zona Galleria) (25 dic)';
+        document.getElementById('map-title').textContent = 'Mapa · Aeropuerto de San Antonio → Hotel en Dallas (25 dic)';
         info.textContent = info25;
         map.fitBounds(L.latLngBounds(PLACES.map(p => [p.lat, p.lng])).pad(0.1));
         return;
@@ -684,7 +620,27 @@
         .then(r => r.json()).then(r => { const rt = r.routes[0]; setMiles(i, rt.distance / 1609.34, rt.duration / 60); })
         .catch(() => { const el = document.querySelector(`.miles[data-i="${i}"]`); if (el) el.textContent = '🚗 sin datos'; });
     });
-    try { const sd = parseInt(localStorage.getItem(DKEY), 10); showDay(ALL_DAYS.some(x => x[0] === sd) ? sd : 25); } catch (e) { showDay(25); }
+    // El mapa se muestra solo al hacer clic en el encabezado de un día del calendario.
+    const mapSec = document.getElementById('map-section');
+    const heads = [...document.querySelectorAll('.hour-header:not(.corner)')];
+    const markHead = d => heads.forEach((h, i) => h.classList.toggle('sel', d !== null && 25 + i === d));
+    const closeMap = () => { mapSec.hidden = true; document.body.style.overflow = ''; markHead(null); window.scrollTo(0, calScroll); };
+    let calScroll = 0;
+    heads.forEach((h, i) => {
+      h.title = 'Clic para ver el mapa de este día';
+      h.onclick = () => {
+        const d = 25 + i;
+        calScroll = window.scrollY;
+        mapSec.hidden = false; document.body.style.overflow = 'hidden'; mapSec.scrollTop = 0;
+        showDay(d); markHead(d);
+        history.pushState({mapa:d}, '');
+      };
+    });
+    // Flecha ← y botón Atrás del navegador / Esc regresan al calendario
+    document.getElementById('map-close').onclick = () => { if (history.state && history.state.mapa) history.back(); else closeMap(); };
+    window.addEventListener('popstate', () => { if (!mapSec.hidden) closeMap(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !mapSec.hidden) document.getElementById('map-close').click(); });
+    tabs.addEventListener('click', e => { if (e.target.dataset && e.target.dataset.day) markHead(+e.target.dataset.day); });
 
   </script>
 <style>
@@ -696,27 +652,12 @@
   #ev-tags span { display:inline-block; margin:0 6px 6px 0; padding:4px 10px; border-radius:20px; background:#eef4f6; font-size:.85rem; font-weight:700; }
   .ev-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
   .ev-actions a, .ev-actions button { padding:10px 14px; border-radius:8px; border:1px solid #315d70; font:inherit; font-weight:700; text-decoration:none; background:#fff; color:#315d70; cursor:pointer; }
-  .ev { position:relative; }
-  .rate { position:absolute; right:3px; bottom:2px; padding:0 5px; border-radius:10px; background:rgba(255,255,255,.92); color:#7a5200; font-size:.68rem; font-weight:800; line-height:1.5; }
-  #ev-rating { border-top:1px solid #dde3ea; padding-top:8px; }
-  #ev-likes { display:flex; gap:8px; margin:8px 0 2px; }
-  #ev-likes button { flex:1; padding:12px 8px; border:2px solid #c5ccd6; border-radius:10px; background:#fff; font:inherit; font-weight:700; cursor:pointer; }
-  #ev-likes button.on { border-color:#315d70; background:#dcebf1; }
-  #ev-comment { box-sizing:border-box; width:100%; margin-top:6px; padding:8px; border:1px solid #c5ccd6; border-radius:8px; font:inherit; }
-  #ev-status { display:block; min-height:1.2em; font-size:.82rem; color:#667085; }
 </style>
 <dialog id="ev-dialog" aria-labelledby="ev-title">
   <h3 id="ev-title"></h3><small id="ev-time"></small>
   <p id="ev-text"></p>
   <div id="ev-tags"></div>
-  <div id="ev-rating">
-    <strong>¿Qué te parece?</strong> <span id="ev-avg"></span>
-    <div id="ev-likes"></div>
-    <textarea id="ev-comment" rows="2" maxlength="300" placeholder="Comentario (opcional)"></textarea>
-    <small id="ev-status" role="status"></small>
-  </div>
   <div class="ev-actions">
-    <button type="button" id="ev-send">Guardar comentario</button>
     <a id="ev-map" target="_blank" rel="noopener">📍 Google Maps</a>
     <button type="button" id="ev-close" autofocus>Cerrar</button>
   </div>
@@ -727,7 +668,6 @@
     const CAT = {comida:'🍽 Comida', descanso:'😴 Descanso', atraccion:'🎡 Paseo', traslado:'🚗 Traslado'};
     const IN = '🏠 Bajo techo', OUT = '🌳 Aire libre', WALK = '🚶 Se camina', SCI = '🔬 Ciencia', ANIM = '🐠 Animales', TIX = '🎟 Requiere boleto';
     const PLACES_INFO = [
-      [/Grapevine Main/i, [OUT, WALK], 'Historic Main Street Grapevine TX'],
       [/Highland Park/i, ['🎄 Luces', '🚘 En auto'], 'Highland Park Christmas lights Dallas'],
       [/Perot/i, [IN, SCI, WALK, TIX], 'Perot Museum of Nature and Science'],
       [/World Aquarium/i, [IN, ANIM, WALK, TIX], 'Dallas World Aquarium'],
@@ -735,88 +675,37 @@
       [/SEA LIFE/i, [IN, ANIM, TIX], 'SEA LIFE Grapevine Aquarium'],
       [/Grapevine Mills/i, [IN, WALK], 'Grapevine Mills'],
       [/ice!/i, [IN, '🧥 Mucho frío', TIX], 'Gaylord Texan Resort'],
-      [/Medieval/i, [IN, TIX], 'Medieval Times Dallas'],
       [/Peppa Pig/i, [OUT, WALK, TIX], 'Peppa Pig Theme Park Dallas-Fort Worth'],
       [/Stockyards/i, [OUT, WALK], 'Fort Worth Stockyards'],
       [/Fort Worth Museum/i, [IN, SCI, TIX], 'Fort Worth Museum of Science and History'],
+      [/Frontiers of Flight/i, [IN, WALK], 'Frontiers of Flight Museum Dallas'],
+      [/Reunion Tower/i, [IN, '🌃 Vista'], 'Reunion Tower Dallas'],
+      [/Museum of Art/i, [IN, WALK], 'Dallas Museum of Art'],
+      [/Galleria Dallas/i, [IN, WALK], 'Galleria Dallas'],
       [/NorthPark/i, [IN, WALK], 'NorthPark Center Dallas'],
       [/Cheesecake/i, [IN], 'The Cheesecake Factory Galleria Dallas'],
       [/Maggiano/i, [IN], 'Maggiano’s NorthPark Dallas'],
-      [/Hard Eight/i, [], 'Hard Eight BBQ']
+      [/Corner Restaurant/i, [IN], 'Corner Restaurant JW Marriott Austin'],
+      [/In-N-Out/i, [], 'In-N-Out Burger Dallas']
     ];
     const $ = id => document.getElementById(id), dlg = $('ev-dialog');
-    // ---- Estrellas: un voto por teléfono y evento; volver a votar lo reemplaza ----
-    const API = 'https://script.google.com/macros/s/AKfycbzZ-NaAH6QCCNKTYA7AxZCnDg3K-BZA5Fa0Rjp4NzDjSlh0lMXk3NLqHXLbvNpjsxdcRQ/exec';
-    const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
-    let dev = store('viaje-dev');
-    if (!/^[a-z0-9]{16}$/.test(dev || '')) { dev = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => (b % 36).toString(36)).join(''); store('viaje-dev', dev); }
-    let mine = {}; try { mine = JSON.parse(store('viaje-mis-likes')) || {}; } catch (e) {}
-    let totals = {}, current = null, sent = 0;
-    const textOf = ev => { const c = ev.cloneNode(true); c.querySelectorAll('b, .rate').forEach(x => x.remove()); return c.textContent.trim(); };
-    const slug = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
-    function eventId(ev) {
-      const text = textOf(ev), day = parseInt(ev.style.gridColumnStart, 10) - 2;
-      const cat = Object.keys(CAT).find(c => ev.classList.contains(c));
-      const hit = PLACES_INFO.filter(p => p[0].test(text)).sort((a, c) => text.search(a[0]) - text.search(c[0]))[0];
-      return 'd' + day + '-' + cat + '-' + slug(hit && cat !== 'traslado' ? hit[2] : text);
-    }
-    function paint() {
-      document.querySelectorAll('#calendar .ev').forEach(ev => {
-        const t = totals[eventId(ev)]; let b = ev.querySelector('.rate');
-        if (!t) { if (b) b.remove(); return; }
-        if (!b) { b = document.createElement('span'); b.className = 'rate'; ev.appendChild(b); }
-        b.textContent = '👍 ' + t.si + ' · 👎 ' + t.no;
-      });
-      if (!current) return;
-      const t = totals[current.id], my = (mine[current.id] || {}).vote;
-      $('ev-avg').textContent = t ? '' : 'Sin votos todavía';
-      [...$('ev-likes').children].forEach(b => { const k = b.dataset.v; b.textContent = (k === 'si' ? '👍 Me gusta ' : '👎 No me gusta ') + (t ? t[k] : 0); b.classList.toggle('on', k === my); b.setAttribute('aria-pressed', k === my); });
-      $('ev-send').style.display = my ? '' : 'none';
-    }
-    function load() {
-      const before = sent;
-      fetch(API).then(r => r.json()).then(r => { if (before === sent) { totals = r; paint(); } }).catch(() => {});
-    }
-    function vote(choice) {
-      const target = current, comment = $('ev-comment').value.trim();
-      sent++;
-      $('ev-status').textContent = 'Guardando…';
-      mine[target.id] = {vote:choice, comment}; paint();
-      fetch(API, {method:'POST', body:JSON.stringify({id:target.id, dev, vote:choice, comment, label:target.label})})
-        .then(r => r.json()).then(r => {
-          if (r.error) throw new Error(r.error);
-          totals = r; store('viaje-mis-likes', JSON.stringify(mine)); paint();
-          if (current.id === target.id) $('ev-status').textContent = '✔ Guardado';
-        }).catch(() => { if (current.id === target.id) $('ev-status').textContent = '⚠ No se pudo guardar. Revisa tu señal e intenta otra vez.'; });
-    }
-    ['si', 'no'].forEach(k => {
-      const b = Object.assign(document.createElement('button'), {type:'button'});
-      b.dataset.v = k;
-      b.onclick = () => vote(k);
-      $('ev-likes').appendChild(b);
-    });
-    $('ev-send').onclick = () => mine[current.id] && vote(mine[current.id].vote);
-    new MutationObserver(paint).observe($('calendar'), {childList:true});
-    paint(); load();
+    const textOf = ev => { const c = ev.cloneNode(true); c.querySelectorAll('b').forEach(x => x.remove()); return c.textContent.trim(); };
     $('calendar').addEventListener('click', e => {
       const ev = e.target.closest('.ev'); if (!ev) return;
       const day = DAY[parseInt(ev.style.gridColumnStart, 10) - 2] || '';
       const time = ev.querySelector('b').textContent;
       const text = textOf(ev);
       const cat = Object.keys(CAT).find(c => ev.classList.contains(c));
-      // Comidas, traslados y descansos solo llevan su categoría y el mapa; las etiquetas del lugar son para paseos
       const hits = PLACES_INFO.filter(p => p[0].test(text)).sort((a, c) => text.search(a[0]) - text.search(c[0]));
       const tags = [CAT[cat]];
       if (cat === 'atraccion') hits.forEach(h => tags.push(...h[1]));
-      if (time.includes('✔')) tags.push('✔ Comprado');
+      if (time.includes('✔')) tags.push('✔ Comprado o reservado');
+      if (/opcional/i.test(time + text)) tags.push('Opcional');
+      if (ev.classList.contains('pending')) tags.push('Por confirmar');
       $('ev-title').textContent = day;
       $('ev-time').textContent = time;
       $('ev-text').textContent = text;
       $('ev-tags').replaceChildren(...[...new Set(tags)].filter(Boolean).map(t => Object.assign(document.createElement('span'), {textContent: t})));
-      current = {id: eventId(ev), label: day + ' · ' + text.slice(0, 120)};
-      $('ev-comment').value = (mine[current.id] || {}).comment || '';
-      $('ev-status').textContent = mine[current.id] ? 'Puedes cambiar tu voto cuando quieras.' : '';
-      paint(); load();
       $('ev-map').style.display = hits.length && cat !== 'traslado' ? '' : 'none';
       if (hits.length) $('ev-map').href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(hits[0][2]);
       dlg.showModal();
